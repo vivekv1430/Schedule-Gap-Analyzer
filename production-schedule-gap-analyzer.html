@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Production Schedule Gap Analyzer</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:#0e0e14;color:#e0e0f0;min-height:100vh;}
+:root{--teal:#00c896;--teal-d:rgba(0,200,150,0.12);--orange:#ff7a30;--orange-d:rgba(255,122,48,0.12);--red:#ff4f4f;--purple:#9966ff;--border:#1e1e2e;--surface:#14141e;--surface2:#1a1a28;}
+
+.topbar{background:var(--surface);border-bottom:1px solid var(--border);padding:0 24px;height:50px;display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:100;}
+.wordmark{font-size:15px;font-weight:700;letter-spacing:0.05em;color:var(--teal);}
+.topbar-tag{font-size:10px;color:#44445a;font-family:monospace;}
+
+.main{display:grid;grid-template-columns:260px 1fr;min-height:calc(100vh - 50px);}
+
+.sidebar{background:var(--surface);border-right:1px solid var(--border);padding:20px 16px;display:flex;flex-direction:column;gap:20px;}
+.s-label{font-size:9px;letter-spacing:0.2em;text-transform:uppercase;color:#44445a;margin-bottom:8px;padding-bottom:6px;border-bottom:1px solid var(--border);font-family:monospace;}
+
+.upload-zone{border:2px dashed var(--border);padding:20px 12px;text-align:center;cursor:pointer;border-radius:4px;background:var(--surface2);transition:border-color 0.2s;}
+.upload-zone:hover,.upload-zone.drag{border-color:var(--teal);}
+.upload-zone input{display:none;}
+.upload-icon{font-size:26px;display:block;margin-bottom:6px;}
+.upload-label{font-size:12px;font-weight:600;display:block;margin-bottom:3px;}
+.upload-sub{font-size:10px;color:#44445a;font-family:monospace;}
+.sample-btn{width:100%;margin-top:8px;padding:8px;background:var(--teal);color:#0e0e14;border:none;border-radius:3px;font-size:11px;cursor:pointer;font-family:monospace;font-weight:700;letter-spacing:0.1em;}
+.sample-btn:hover{opacity:0.85;}
+.format-hint{background:var(--surface2);border:1px solid var(--border);border-left:3px solid var(--purple);padding:10px 12px;font-size:10px;color:#8080a0;line-height:1.8;font-family:monospace;}
+.format-hint strong{color:#e0e0f0;}
+
+label{font-size:11px;font-weight:600;color:#8080a0;display:block;margin-bottom:4px;}
+select,input[type=range]{width:100%;padding:7px 10px;border:1px solid var(--border);border-radius:3px;background:var(--surface2);font-size:11px;color:#e0e0f0;appearance:none;font-family:monospace;}
+.range-row{display:flex;align-items:center;gap:8px;}
+.rval{font-size:11px;color:#8080a0;min-width:34px;text-align:right;font-family:monospace;}
+.filter-group{display:flex;flex-direction:column;gap:10px;}
+
+.content{padding:24px;display:flex;flex-direction:column;gap:18px;overflow-y:auto;}
+
+.empty{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:80px 20px;text-align:center;color:#44445a;gap:10px;}
+.empty-icon{font-size:48px;}
+.empty-title{font-size:20px;font-weight:700;color:#8080a0;}
+.empty-sub{font-size:13px;line-height:1.7;max-width:300px;}
+
+.kpi-row{display:grid;grid-template-columns:repeat(4,1fr);gap:2px;}
+.kpi{background:var(--surface);border:1px solid var(--border);padding:16px 16px 12px;position:relative;overflow:hidden;}
+.kpi::after{content:'';position:absolute;bottom:0;left:0;width:100%;height:3px;}
+.kpi.kt::after{background:var(--teal);}
+.kpi.ko::after{background:var(--orange);}
+.kpi.kr::after{background:var(--red);}
+.kpi.kp::after{background:var(--purple);}
+.kpi-label{font-size:9px;letter-spacing:0.15em;text-transform:uppercase;color:#44445a;margin-bottom:7px;font-family:monospace;}
+.kpi-val{font-size:34px;font-weight:800;line-height:1;margin-bottom:3px;}
+.kpi.kt .kpi-val{color:var(--teal);}
+.kpi.ko .kpi-val{color:var(--orange);}
+.kpi.kr .kpi-val{color:var(--red);}
+.kpi.kp .kpi-val{color:var(--purple);}
+.kpi-sub{font-size:10px;color:#44445a;}
+
+.panel{background:var(--surface);border:1px solid var(--border);overflow:hidden;}
+.panel-header{padding:14px 18px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;}
+.panel-title{font-size:16px;font-weight:700;}
+.panel-sub{font-size:10px;color:#44445a;font-family:monospace;}
+.panel-body{padding:18px;overflow-x:auto;}
+
+/* GANTT */
+.gantt{display:flex;flex-direction:column;gap:8px;min-width:600px;}
+.gantt-row{display:flex;align-items:center;gap:10px;}
+.gantt-label{width:150px;flex-shrink:0;font-size:12px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.gantt-track{flex:1;height:28px;background:var(--surface2);border-radius:3px;position:relative;overflow:visible;}
+.gantt-bar{position:absolute;height:100%;border-radius:3px;display:flex;align-items:center;padding:0 6px;font-size:9px;font-weight:700;white-space:nowrap;overflow:hidden;}
+.gb-planned{background:rgba(0,200,150,0.2);border:1px solid var(--teal);color:var(--teal);}
+.gb-actual{background:rgba(255,122,48,0.2);border:1px solid var(--orange);color:var(--orange);top:0;}
+.gb-gap{background:rgba(255,79,79,0.25);border:1px dashed var(--red);position:absolute;height:100%;border-radius:3px;}
+.gap-lbl{position:absolute;font-size:8px;color:var(--red);top:-14px;font-family:monospace;white-space:nowrap;}
+
+table{width:100%;border-collapse:collapse;font-size:12px;}
+thead tr{background:var(--surface2);border-bottom:2px solid var(--border);}
+thead th{padding:9px 14px;text-align:left;font-size:9px;letter-spacing:0.15em;text-transform:uppercase;color:#44445a;font-family:monospace;}
+tbody tr{border-bottom:1px solid var(--border);transition:background 0.1s;}
+tbody tr:hover{background:var(--surface2);}
+td{padding:10px 14px;color:#8080a0;}
+td.m{font-family:monospace;font-size:11px;}
+
+.pill{display:inline-block;padding:2px 8px;border-radius:2px;font-size:9px;font-weight:700;font-family:monospace;}
+.pill-r{background:rgba(255,79,79,0.15);color:var(--red);}
+.pill-o{background:rgba(255,122,48,0.15);color:var(--orange);}
+.pill-g{background:rgba(0,200,150,0.15);color:var(--teal);}
+
+.export-btn{padding:6px 14px;background:transparent;border:1px solid var(--border);border-radius:3px;font-size:10px;cursor:pointer;color:#8080a0;transition:border-color 0.15s,color 0.15s;font-family:monospace;}
+.export-btn:hover{border-color:var(--teal);color:var(--teal);}
+
+@media(max-width:800px){.main{grid-template-columns:1fr;}.kpi-row{grid-template-columns:1fr 1fr;}}
+</style>
+</head>
+<body>
+<div class="topbar">
+  <span class="wordmark">Production Schedule Gap Analyzer</span>
+  <span class="topbar-tag" id="status">No data loaded</span>
+</div>
+<div class="main">
+  <div class="sidebar">
+    <div>
+      <div class="s-label">Data Source</div>
+      <div class="upload-zone" id="zone">
+        <input type="file" id="file-in" accept=".csv">
+        <span class="upload-icon">🏭</span>
+        <span class="upload-label">Drop CSV here</span>
+        <span class="upload-sub">or click to browse</span>
+      </div>
+      <button class="sample-btn" id="sample-btn">↯ Load Sample Schedule</button>
+      <div class="format-hint" style="margin-top:10px;">
+        <strong>Required columns:</strong><br>
+        work_order, part_number<br>planned_start, planned_end<br>actual_start, actual_end<br>planned_qty, actual_qty
+      </div>
+    </div>
+    <div>
+      <div class="s-label">Filters</div>
+      <div class="filter-group">
+        <div><label>Part Number</label><select id="f-part"><option value="">All Parts</option></select></div>
+        <div><label>Gap Type</label>
+          <select id="f-gap">
+            <option value="">All</option>
+            <option value="sched">Schedule Slip</option>
+            <option value="qty">Qty Shortfall</option>
+            <option value="both">Both Gaps</option>
+          </select>
+        </div>
+        <div><label>Min Gap (days)</label>
+          <div class="range-row"><input type="range" id="f-mingap" min="0" max="14" value="0"><span class="rval" id="gap-val">0</span></div>
+        </div>
+        <div><label>Sort By</label>
+          <select id="f-sort">
+            <option value="gap_desc">Schedule Gap ↓</option>
+            <option value="gap_asc">Schedule Gap ↑</option>
+            <option value="qty">Qty Shortfall ↓</option>
+            <option value="wo">Work Order</option>
+          </select>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="content" id="content">
+    <div class="empty">
+      <span class="empty-icon">📅</span>
+      <div class="empty-title">No Schedule Loaded</div>
+      <div class="empty-sub">Upload a production schedule CSV or load sample data to analyze gaps between planned and actual.</div>
+    </div>
+  </div>
+</div>
+
+<script>
+let rows = [];
+const PARTS = ['HOUSING-A100','SHAFT-B220','BRACKET-C330','VALVE-D440','COVER-E550','GEAR-F660','FLANGE-G770','PLATE-H880','BUSHING-I990','SEAL-J101'];
+
+function sample() {
+  const out=[]; let wo=20000;
+  const base=new Date('2026-01-05');
+  for(let w=0;w<12;w++){
+    PARTS.forEach(part=>{
+      wo++;
+      const ps=new Date(base); ps.setDate(ps.getDate()+w*7+Math.floor(Math.random()*3));
+      const dur=3+Math.floor(Math.random()*6);
+      const pe=new Date(ps); pe.setDate(pe.getDate()+dur);
+      const slip=Math.random()<0.4?Math.floor(Math.random()*7+1):-Math.floor(Math.random()*2);
+      const as_=new Date(ps); as_.setDate(as_.getDate()+Math.max(0,slip));
+      const ae=new Date(pe); ae.setDate(ae.getDate()+slip+Math.floor(Math.random()*3));
+      const pQty=50+Math.floor(Math.random()*450);
+      const aQty=Math.min(pQty,Math.floor(pQty*(0.7+Math.random()*0.35)));
+      out.push({work_order:'WO-'+wo,part_number:part,
+        planned_start:ps.toISOString().split('T')[0],planned_end:pe.toISOString().split('T')[0],
+        actual_start:as_.toISOString().split('T')[0],actual_end:ae.toISOString().split('T')[0],
+        planned_qty:pQty,actual_qty:aQty});
+    });
+  }
+  return out;
+}
+
+function parseCSV(txt) {
+  const lines=txt.trim().split('\n');
+  const headers=lines[0].split(',').map(h=>h.trim().toLowerCase().replace(/\s+/g,'_'));
+  return lines.slice(1).map(line=>{
+    const vals=line.split(',');const obj={};
+    headers.forEach((h,i)=>obj[h]=(vals[i]||'').trim().replace(/^"|"$/g,''));
+    return obj;
+  }).filter(r=>r.work_order&&r.planned_start);
+}
+
+function process(data, minGap) {
+  return data.map(r=>{
+    const ps=new Date(r.planned_start),pe=new Date(r.planned_end);
+    const as_=r.actual_start?new Date(r.actual_start):null;
+    const ae=r.actual_end?new Date(r.actual_end):null;
+    const startSlip=as_?Math.round((as_-ps)/86400000):0;
+    const endSlip=ae?Math.round((ae-pe)/86400000):startSlip;
+    const pQty=parseInt(r.planned_qty)||0;
+    const aQty=parseInt(r.actual_qty)||0;
+    const qtyShort=pQty-aQty;
+    const hasSchedGap=endSlip>minGap;
+    const hasQtyGap=qtyShort>0;
+    return {...r,ps,pe,as_,ae,startSlip,endSlip,pQty,aQty,qtyShort,hasSchedGap,hasQtyGap};
+  });
+}
+
+function render() {
+  const minGap=parseInt(document.getElementById('f-mingap').value)||0;
+  let data=process(rows,minGap);
+  const pf=document.getElementById('f-part').value;
+  const gf=document.getElementById('f-gap').value;
+  const so=document.getElementById('f-sort').value;
+  if(pf)data=data.filter(d=>d.part_number===pf);
+  if(gf==='sched')data=data.filter(d=>d.hasSchedGap);
+  else if(gf==='qty')data=data.filter(d=>d.hasQtyGap);
+  else if(gf==='both')data=data.filter(d=>d.hasSchedGap&&d.hasQtyGap);
+  if(so==='gap_desc')data.sort((a,b)=>b.endSlip-a.endSlip);
+  else if(so==='gap_asc')data.sort((a,b)=>a.endSlip-b.endSlip);
+  else if(so==='qty')data.sort((a,b)=>b.qtyShort-a.qtyShort);
+  else data.sort((a,b)=>a.work_order.localeCompare(b.work_order));
+
+  if(!data.length){document.getElementById('content').innerHTML='<div class="empty"><span class="empty-icon">🔍</span><div class="empty-title">No Results</div><div class="empty-sub">Adjust your filters.</div></div>';return;}
+
+  const slipped=data.filter(d=>d.endSlip>0).length;
+  const avgGap=slipped>0?data.filter(d=>d.endSlip>0).reduce((a,d)=>a+d.endSlip,0)/slipped:0;
+  const worst=Math.max(...data.map(d=>d.endSlip));
+  const totalQtyShort=data.reduce((a,d)=>a+Math.max(0,d.qtyShort),0);
+
+  document.getElementById('status').textContent=`${data.length} work orders`;
+
+  let html=`<div class="kpi-row">
+    <div class="kpi kr"><div class="kpi-label">Slipped WOs</div><div class="kpi-val">${slipped}</div><div class="kpi-sub">of ${data.length}</div></div>
+    <div class="kpi ko"><div class="kpi-label">Avg Gap</div><div class="kpi-val">${avgGap.toFixed(1)}d</div><div class="kpi-sub">among slipped WOs</div></div>
+    <div class="kpi kr"><div class="kpi-label">Worst Gap</div><div class="kpi-val">${worst}d</div><div class="kpi-sub">single WO max</div></div>
+    <div class="kpi kp"><div class="kpi-label">Qty Shortfall</div><div class="kpi-val">${totalQtyShort.toLocaleString()}</div><div class="kpi-sub">units under plan</div></div>
+  </div>`;
+
+  // Gantt - top 12 by gap
+  const ganttData=[...data].sort((a,b)=>b.endSlip-a.endSlip).slice(0,12);
+  const allDates=ganttData.flatMap(d=>[d.ps,d.pe,d.as_,d.ae].filter(Boolean));
+  const minD=new Date(Math.min(...allDates));
+  const maxD=new Date(Math.max(...allDates));
+  const span=Math.max((maxD-minD)/86400000,1);
+  const pct=d=>d?((d-minD)/86400000/span*100).toFixed(2):null;
+
+  html+=`<div class="panel"><div class="panel-header"><div><div class="panel-title">Schedule Gantt</div><div class="panel-sub">🟢 planned · 🟠 actual · 🔴 gap</div></div></div><div class="panel-body"><div class="gantt">`;
+  ganttData.forEach(d=>{
+    const ps=pct(d.ps),pe=pct(d.pe),as_=pct(d.as_),ae=pct(d.ae);
+    html+=`<div class="gantt-row">
+      <div class="gantt-label" title="${d.work_order} · ${d.part_number}">${d.part_number}</div>
+      <div class="gantt-track" style="position:relative;min-height:28px;">
+        <div class="gantt-bar gb-planned" style="left:${ps}%;width:${pe-ps}%;">${d.work_order}</div>
+        ${d.as_?`<div class="gantt-bar gb-actual" style="left:${as_}%;width:${ae?ae-as_:3}%;opacity:0.8;"></div>`:''}
+        ${d.endSlip>0&&d.ae?`<div class="gb-gap" style="left:${pe}%;width:${Math.max(ae-pe,1)}%;"><span class="gap-lbl">+${d.endSlip}d</span></div>`:''}
+      </div>
+    </div>`;
+  });
+  html+=`</div></div></div>`;
+
+  // Table
+  html+=`<div class="panel"><div class="panel-header"><div class="panel-title" style="font-size:15px;">Gap Detail</div><button class="export-btn" onclick="exportCSV()">↓ Export CSV</button></div>
+  <table><thead><tr><th>Work Order</th><th>Part</th><th>Planned End</th><th>Actual End</th><th>Schedule Gap</th><th>Plan Qty</th><th>Actual Qty</th><th>Shortfall</th><th>Status</th></tr></thead><tbody>`;
+  data.forEach(d=>{
+    const gapTxt=d.endSlip>0?`+${d.endSlip}d`:d.endSlip<0?`${d.endSlip}d early`:'On Track';
+    const gapCls=d.endSlip>5?'pill-r':d.endSlip>0?'pill-o':'pill-g';
+    const status=(d.hasSchedGap&&d.hasQtyGap)?'<span class="pill pill-r">BOTH GAPS</span>':d.hasSchedGap?'<span class="pill pill-o">SCHED SLIP</span>':d.hasQtyGap?'<span class="pill pill-o">QTY SHORT</span>':'<span class="pill pill-g">ON PLAN</span>';
+    html+=`<tr>
+      <td><strong style="color:#e0e0f0;">${d.work_order}</strong></td>
+      <td class="m">${d.part_number}</td>
+      <td class="m">${d.planned_end}</td>
+      <td class="m">${d.actual_end||'—'}</td>
+      <td><span class="pill ${gapCls}">${gapTxt}</span></td>
+      <td class="m">${d.pQty}</td>
+      <td class="m">${d.aQty}</td>
+      <td class="m" style="color:${d.qtyShort>0?'var(--red)':'var(--teal)'}">${d.qtyShort>0?'-'+d.qtyShort:'✓'}</td>
+      <td>${status}</td>
+    </tr>`;
+  });
+  html+=`</tbody></table></div>`;
+  document.getElementById('content').innerHTML=html;
+}
+
+function exportCSV() {
+  const data=process(rows,0);
+  const cols=['work_order','part_number','planned_end','actual_end','schedule_gap_days','planned_qty','actual_qty','qty_shortfall'];
+  const r=data.map(d=>[d.work_order,d.part_number,d.planned_end,d.actual_end||'',d.endSlip,d.pQty,d.aQty,d.qtyShort].join(','));
+  const csv=[cols.join(','),...r].join('\n');
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));
+  a.download='schedule_gap_report.csv';a.click();
+}
+
+function populateParts() {
+  const parts=[...new Set(rows.map(r=>r.part_number))].sort();
+  document.getElementById('f-part').innerHTML='<option value="">All Parts</option>'+parts.map(p=>`<option>${p}</option>`).join('');
+}
+
+document.getElementById('sample-btn').addEventListener('click',()=>{rows=sample();populateParts();render();});
+document.getElementById('zone').addEventListener('click',()=>document.getElementById('file-in').click());
+document.getElementById('file-in').addEventListener('change',e=>{
+  const f=e.target.files[0];if(!f)return;
+  const r=new FileReader();r.onload=ev=>{rows=parseCSV(ev.target.result);populateParts();render();};r.readAsText(f);
+});
+['f-part','f-gap','f-sort'].forEach(id=>document.getElementById(id).addEventListener('change',render));
+document.getElementById('f-mingap').addEventListener('input',e=>{document.getElementById('gap-val').textContent=e.target.value;render();});
+</script>
+</body>
+</html>
